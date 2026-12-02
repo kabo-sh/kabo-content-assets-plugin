@@ -1,10 +1,10 @@
 # 内容资产管理中台 · 导入插件
 
-在 Claude Code 或 Codex 里，把这次对话做出来的东西直接存成内容中台的草稿：工作流（步骤、提示词、文件）、用它做出的成片、素材、爆款链接。
+在 Claude Code 或 Codex 里，把这次对话做出来的东西直接存成内容中台的草稿：工作流（步骤、提示词、文件）、用它做出的成片、素材、爆款链接。也能检索并批量删除你自己上传的成片和素材。
 
 数据按团队的《导入数据标准》（schema_version 1）整理。
 
-状态：0.2.2，插件这一侧已完成并在本地测过。**后端的导入接口还不存在**，见 [docs/backend-api.md](docs/backend-api.md)。接口上线之前，可以用试运行模式看它会导入什么。
+状态：0.2.3。导入已上线；0.2.3 新增删除，需要中台部署了删除接口（`/v1/content-assets-import/deletes`）才能用。
 
 ## 怎么用
 
@@ -15,6 +15,21 @@
 3. 它列出清单：要导入哪些工作流、成片、素材、链接，剔除了哪些密钥，没导入什么。
 4. 你确认后它上传，返回每一条草稿的链接。
 5. 草稿只有你自己看得到，去网页上核对后发布。
+
+## 删除自己上传的成片和素材
+
+直接说「把中台里我传的法式卧室那几条成片删掉」这类话。之后：
+
+1. 它按你说的关键词、类型、项目、工作流、上传日期，找出**你自己上传的**成片和素材。
+2. 你挑要删的，它向中台要一份删除清单，列给你看：标题、类型、项目、日期、草稿还是已发布。
+3. 你明确回复确认后，它才真正删除，最后告诉你删了几条、哪些没删成。
+
+规则：
+
+- 只能删成片和素材。爆款视频、工作流、素材组都不能删。
+- 只能删自己上传的，别人的不会出现在检索结果里，中台也会拦。
+- 删除不可恢复。一次最多 50 条。
+- 清单带一个确认码，只对这份清单有效、10 分钟内用一次。改了清单或过期了，要重新生成。
 
 ## 安装
 
@@ -51,6 +66,8 @@ Codex 的清单是照 Kabo 公开插件的写法做的，还没有在 Codex 里�
 .claude-plugin/            Claude Code 的清单
 .agents/plugins/           Codex 的清单
 plugin.json                通用插件清单
+skills/delete-content-assets/
+  SKILL.md                 检索和删除的流程与规则（脚本用导入那边的 hub.py）
 skills/import-content-assets/
   SKILL.md                 流程和规则
   references/              什么算什么、字段怎么填
@@ -64,11 +81,17 @@ docs/backend-api.md        给研发：需要新增的导入令牌和接口
 python3 skills/import-content-assets/scripts/hub.py scan <路径>
 python3 skills/import-content-assets/scripts/hub.py pack --manifest manifest.json --out plan
 python3 skills/import-content-assets/scripts/hub.py upload --plan plan --dry-run
+python3 skills/import-content-assets/scripts/hub.py find --q 卧室 --kind 成片
+python3 skills/import-content-assets/scripts/hub.py delete --ids <id> <id>
+python3 skills/import-content-assets/scripts/hub.py delete --confirm <确认码>
 ```
 
 - `scan`：报告看起来像密钥的位置，只给名称和行号，不显示值。
 - `pack`：按标准校验清单，把工作流文件复制出来、把密钥的值替换成占位、生成包里的 `manifest.json`、打成 zip。`.env` 文件不打包。不会改动原文件。
 - `upload --dry-run`：不发请求，只显示会发什么。
+- `find`：列出你自己上传的成片和素材，可按关键词、类型、项目、工作流、日期筛选。
+- `delete --ids`：不删除，只向中台要删除清单和确认码。
+- `delete --confirm`：按确认码删除那份清单。
 
 ## 已知的限制
 
