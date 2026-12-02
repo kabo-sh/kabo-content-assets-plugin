@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "content-assets",
-  "version": "0.2.2",
-  "description": "Import the finished video, workflow files, materials and viral links from this conversation into the internal content assets platform as drafts.",
+  "version": "0.2.3",
+  "description": "Import the finished video, workflow files, materials and viral links from this conversation into the internal content assets platform as drafts, and find and delete your own finished videos and materials there.",
   "author": { "name": "Dealism" },
   "extensions": {
     "com.openai": {

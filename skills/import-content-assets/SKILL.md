@@ -3,7 +3,7 @@ name: import-content-assets
 description: "Import what this conversation produced into the internal content assets platform (内容资产管理中台) as drafts: the workflow (steps, prompts, files), the finished videos made with it, the materials, and the viral reference links. Use only when the user explicitly mentions this plugin or asks to import, save or upload this work to the content assets platform / 内容中台 / 中台 (e.g. 「导入中台」「存到内容中台」「把这次做的传上去」). Never start on your own."
 compatibility: "Requires Python 3.9+, read access to the working directory, and network access from scripts to the platform and to the upload links it returns. Needs a content assets import token that the user stores themselves."
 metadata:
-  version: "0.2.2"
+  version: "0.2.3"
 ---
 
 # Import content assets

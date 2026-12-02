@@ -8,6 +8,10 @@ Subcommands:
   pack    --manifest M --out D validate the batch, stage files, strip secrets, build workflow packages
   context                      fetch projects, accounts, asset groups and workflows from the platform
   upload  --plan D [--dry-run] register the batch, upload the files, report the drafts
+  find    [--q 关键词] [--kind 成片|素材] [--project P] [--workflow 名字] [--since 日期] [--until 日期]
+                               list the user's own 成片 and 素材 that can be deleted
+  delete  --ids ID [ID ...]    ask the platform for a delete list and a one-time confirmation code
+  delete  --confirm CODE       delete exactly that list, after the user said yes to it
 
 The token is read from $KABO_CONTENT_ASSETS_TOKEN or ~/.kabo/content-assets-token.
 It is never printed, logged or written anywhere by this script.
@@ -27,6 +31,8 @@ from urllib.parse import urlparse
 SCHEMA = 1
 DEFAULT_BASE = "https://kabo.sh"
 API = "/v1/content-assets-import"
+DELETE_API = API + "/deletes"
+DELETE_LIMIT = 50
 TOKEN_FILE = Path.home() / ".kabo" / "content-assets-token"
 
 CLIENTS = {"claude-plugin": "claude", "codex-plugin": "codex"}
@@ -651,6 +657,67 @@ def cmd_upload(args):
     sys.exit(1 if bad else 0)
 
 
+def cmd_find(args):
+    status, data = api("GET", DELETE_API)
+    if status != 200:
+        fail(f"读取你的成片和素材失败（{status}）：{data.get('message', '')}")
+    words = [w.lower() for w in (args.q or []) if w.strip()]
+
+    def match(item):
+        if args.kind and item.get("kind") != args.kind:
+            return False
+        if args.project and item.get("project") != args.project:
+            return False
+        if args.workflow and args.workflow.lower() not in (item.get("workflow") or "").lower():
+            return False
+        day = (item.get("created") or "")[:10]
+        if args.since and day < args.since:
+            return False
+        if args.until and day > args.until:
+            return False
+        text = " ".join([item.get("title") or "", item.get("project") or "", item.get("workflow") or "",
+                         *(item.get("files") or [])]).lower()
+        return all(w in text for w in words)
+
+    found = [i for i in data.get("items", []) if match(i)]
+    rows = [{"id": i["id"], "标题": i.get("title", ""), "类型": i.get("kind", ""), "项目": i.get("project", ""),
+             "工作流": i.get("workflow", ""), "上传日期": (i.get("created") or "")[:10],
+             "状态": "已发布" if i.get("published") else "草稿"} for i in found]
+    print(json.dumps({"ok": True, "共": len(rows), "说明": "只列出你自己上传的成片和素材", "items": rows},
+                     ensure_ascii=False, indent=2))
+
+
+def cmd_delete(args):
+    if args.confirm:
+        status, data = api("POST", DELETE_API, {"code": args.confirm})
+        if status != 200:
+            fail(f"没有删除（{status}）：{data.get('message', '')}")
+        deleted = [{"标题": i.get("title", ""), "类型": i.get("kind", "")} for i in data.get("deleted", [])]
+        failed = [{"id": i.get("id", ""), "原因": i.get("reason", "")} for i in data.get("failed", [])]
+        print(json.dumps({"ok": not failed, "已删除": deleted, "没删成": failed}, ensure_ascii=False, indent=2))
+        sys.exit(1 if failed else 0)
+    ids = list(dict.fromkeys(args.ids or []))
+    if not ids:
+        fail("先用 find 找到要删的内容，再把 id 传给 --ids")
+    if len(ids) > DELETE_LIMIT:
+        fail(f"一次最多删除 {DELETE_LIMIT} 条，请分批")
+    status, data = api("POST", DELETE_API, {"ids": ids})
+    if status != 200:
+        fail(f"生成删除清单失败（{status}）：{data.get('message', '')}")
+    items = [{"标题": i.get("title", ""), "类型": i.get("kind", ""), "项目": i.get("project", ""),
+              "上传日期": (i.get("created") or "")[:10], "状态": "已发布" if i.get("published") else "草稿"}
+             for i in data.get("items", [])]
+    skipped = [{"id": i.get("id", ""), "原因": i.get("reason", "")} for i in data.get("skipped", [])]
+    print(json.dumps({
+        "ok": bool(data.get("code")),
+        "还没有删除": "这一步只生成清单。把清单给用户看，用户明确同意后再运行 delete --confirm",
+        "确认码": data.get("code"),
+        "确认码过期时间": data.get("expiresAt"),
+        "将删除": items,
+        "不会删除": skipped,
+    }, ensure_ascii=False, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -669,6 +736,19 @@ def main():
     upload.add_argument("--secrets-checked", action="append", metavar="WORKFLOW_KEY",
                         help="repeat for each workflow whose secret removal the user confirmed")
     upload.set_defaults(run=cmd_upload)
+    find = sub.add_parser("find")
+    find.add_argument("--q", action="append", help="关键词，可重复，全部都要匹配")
+    find.add_argument("--kind", choices=("成片", "素材"))
+    find.add_argument("--project")
+    find.add_argument("--workflow", help="所属工作流名字里包含的文字")
+    find.add_argument("--since", help="上传日期不早于 YYYY-MM-DD")
+    find.add_argument("--until", help="上传日期不晚于 YYYY-MM-DD")
+    find.set_defaults(run=cmd_find)
+    delete = sub.add_parser("delete")
+    group = delete.add_mutually_exclusive_group(required=True)
+    group.add_argument("--ids", nargs="+", metavar="ID")
+    group.add_argument("--confirm", metavar="CODE")
+    delete.set_defaults(run=cmd_delete)
     args = parser.parse_args()
     args.run(args)
 
