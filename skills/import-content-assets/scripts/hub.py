@@ -22,7 +22,7 @@ import shutil
 import sys
 import zipfile
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 SCHEMA = 1
 DEFAULT_BASE = "https://kabo.sh"
@@ -36,6 +36,8 @@ STEP_NEEDS_MODEL = ("prompt", "模型生成")
 MATERIAL_KINDS = ("图片", "视频", "音乐", "文案", "其他")
 COST_BASIS = ("实测", "估算")
 MEDIA_EXT = {"mov", "mp4", "webm", "m4v", "wav", "mp3", "m4a", "png", "jpg", "jpeg", "webp", "gif"}
+IMAGE_EXT = {"png", "jpg", "jpeg", "webp", "gif"}
+MARKDOWN_IMAGE = re.compile(r"!\[([^\]]*)\]\((<[^>\n]+>|[^)\s]+)\)")
 VIDEO_EXT = {"mov", "mp4", "webm", "m4v"}
 LINK_HOST = re.compile(r"(^|\.)(tiktok\.com|instagram\.com|youtube\.com|youtu\.be)$", re.I)
 KEY = re.compile(r"[a-z0-9-]{1,40}")
@@ -95,6 +97,46 @@ def video_link(value):
         and bool(LINK_HOST.search(url.hostname or ""))
         and len(url.path) > 1
     )
+
+
+def LinkedImages(text, doc, base):
+    """文稿里用本地路径写的图片。返回 (找到的, 找不到的路径)。
+
+    找到的每项是 source、rel、name。跑出工作目录、不是图片、磁盘上没有的，记为找不到。
+    """
+    found, missing, seen = [], [], set()
+    for match in MARKDOWN_IMAGE.finditer(text):
+        raw = match.group(2).strip()
+        if raw.startswith("<") and raw.endswith(">"):
+            raw = raw[1:-1].strip()
+        raw = raw.split("#", 1)[0].split("?", 1)[0].strip()
+        if not raw or re.match(r"^[a-z][a-z0-9+.-]*:", raw, re.I):
+            continue
+        shown = raw
+        try:
+            raw = unquote(raw)
+        except ValueError:
+            missing.append(shown)
+            continue
+        link = Path(raw)
+        if link.is_absolute():
+            missing.append(shown)
+            continue
+        target = (Path(doc).parent / link).resolve()
+        try:
+            rel = target.relative_to(base)
+        except ValueError:
+            missing.append(shown)
+            continue
+        if not target.is_file() or ext_of(target.name) not in IMAGE_EXT:
+            missing.append(shown)
+            continue
+        key = str(rel)
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append({"source": target, "rel": rel, "name": target.name})
+    return found, missing
 
 
 def read_text(path):
@@ -305,6 +347,29 @@ def build_workflow(item, batch, base, out):
             fail(f"工作流「{label}」的使用说明里有看起来像密钥的内容，请去掉")
         stage.mkdir(parents=True, exist_ok=True)
         (stage / GUIDE_NAME).write_text(clean + "\n", encoding="utf-8")
+    # 文稿里的 ![说明](相对路径.png) 不会自己进清单。文件在旁边就打进包，打包结果里再登记成素材。
+    linked, seen_rel = [], set()
+    if stage.exists():
+        for path in sorted(p for p in stage.rglob("*") if p.is_file()):
+            text = read_text(path)
+            if text is None:
+                continue
+            found, missing = LinkedImages(text, base / path.relative_to(stage), base)
+            for raw in missing:
+                note = f"文稿里的图片不在磁盘上：{raw}"
+                if note not in warnings:
+                    warnings.append(note)
+            for image in found:
+                rel = image["rel"]
+                marker = str(rel)
+                if marker in seen_rel:
+                    continue
+                seen_rel.add(marker)
+                target = stage / rel
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(image["source"], target)
+                linked.append(image)
     packed = sorted(str(p.relative_to(stage)) for p in stage.rglob("*") if p.is_file()) if stage.exists() else []
     if not packed:
         fail(f"工作流「{label}」没有可打包的文件")
@@ -385,8 +450,9 @@ def build_workflow(item, batch, base, out):
         "未打包的环境文件": env_skipped,
         "需要使用者自己准备的密钥": [s["name"] for s in inputs["secrets"]],
         "需要核对": warnings,
+        "文稿图片": [image["name"] for image in linked],
     }
-    return entry_out, summary
+    return entry_out, summary, linked
 
 
 def cmd_pack(args):
@@ -416,6 +482,7 @@ def cmd_pack(args):
         "workflows": [], "outputs": [], "assets": [], "virals": [],
     }
     summary, keys = [], {}
+    linked_by_workflow = {}
 
     def take_key(item, kind):
         key = item.get("key") or ""
@@ -426,7 +493,8 @@ def cmd_pack(args):
 
     for w in m.get("workflows", []):
         take_key(w, "工作流")
-        entry, info = build_workflow(w, batch, base, out)
+        entry, info, images = build_workflow(w, batch, base, out)
+        linked_by_workflow[w["key"]] = images
         batch["workflows"].append(entry)
         summary.append(info)
 
@@ -441,6 +509,35 @@ def cmd_pack(args):
         })
         summary.append({"类型": "素材", "名称": name, "素材组": a.get("groups", []) or "（未分组）",
                         "大小": path.stat().st_size})
+
+    known_sources = {str(Path(a["source"]).resolve()): a["key"] for a in batch["assets"]}
+    image_keys = {}
+    for workflow_key, images in linked_by_workflow.items():
+        picked = []
+        for image in images:
+            source = str(Path(image["source"]).resolve())
+            key = known_sources.get(source)
+            if not key:
+                digest = hashlib.sha256(str(image["rel"]).encode("utf-8")).hexdigest()[:12]
+                key = f"img-{digest}"
+                n = 2
+                while key in keys:
+                    key = f"img-{digest[:8]}-{n}"
+                    n += 1
+                take_key({"key": key}, "素材")
+                name = image["name"][:200]
+                batch["assets"].append({
+                    "key": key, "name": name, "groups": [],
+                    "project": project, "accounts": batch["accounts"],
+                    "source": source, "size": Path(source).stat().st_size,
+                })
+                known_sources[source] = key
+                summary.append({
+                    "类型": "素材", "名称": name, "素材组": "（未分组）",
+                    "大小": Path(source).stat().st_size, "来自文稿": str(image["rel"]),
+                })
+            picked.append(key)
+        image_keys[workflow_key] = picked
 
     viral_urls = set()
     for v in m.get("virals", []):
@@ -469,9 +566,15 @@ def cmd_pack(args):
         viral = (o.get("viral") or "").strip()
         if viral and not video_link(viral):
             fail(f"成片 {key} 关联的爆款链接不是 TikTok / Instagram / YouTube：{viral}")
-        for ref in o.get("assets", []):
+        assets = list(o.get("assets", []))
+        for ref in assets:
             if keys.get(ref) != "素材":
                 fail(f"成片 {key} 引用的素材 {ref} 不在这一批里")
+        # 成片没写素材时，平台会挂上这一批全部素材，文稿图片已经在里面。写了清单的要补上。
+        if assets and isinstance(workflow, str):
+            for ref in image_keys.get(workflow, []):
+                if ref not in assets:
+                    assets.append(ref)
         for link in o.get("publish_links", []):
             if not video_link(link):
                 fail(f"成片 {key} 的发布链接不是 TikTok / Instagram / YouTube：{link}")
@@ -483,12 +586,12 @@ def cmd_pack(args):
             notes.append("没有列出用到的素材")
         batch["outputs"].append({
             "key": key, "name": name, "workflow": workflow, "viral": viral,
-            "assets": o.get("assets", []), "publish_links": o.get("publish_links", []),
+            "assets": assets, "publish_links": o.get("publish_links", []),
             "project": o.get("project") or project, "source": str(path), "size": path.stat().st_size,
         })
         summary.append({
             "类型": "成片", "文件": path.name, "名称": name or "（关联爆款后由平台命名为第 N 版）",
-            "工作流": shown, "关联爆款": viral or "未关联", "用到的素材数": len(o.get("assets", [])),
+            "工作流": shown, "关联爆款": viral or "未关联", "用到的素材数": len(assets),
             "大小": path.stat().st_size, "需要核对": notes,
         })
 
