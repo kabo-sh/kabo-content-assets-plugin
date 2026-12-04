@@ -87,6 +87,9 @@ Assets are for reuse, not for archiving the run.
 
 - List the few files someone would need to make a variant, and the generated pieces worth keeping
   besides the final video (a generated background, a voice track). Typically under ten per video.
+- Local images a packed document points at, written as `![说明](相对路径.png)`, are added by the
+  script: they go into the workflow package and become assets. Leave them on the checklist. A path
+  the script reports as missing was not on disk. Do not list every frame yourself.
 - A file used by several outputs is listed once and referenced from each output's `assets`.
 - Give every asset a readable `name`.
 - If you think more than about 100 MB of assets are worth keeping, ask the user before listing them.
