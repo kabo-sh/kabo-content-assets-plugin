@@ -158,6 +158,16 @@
 | 409 | `schema_version` 不支持，提示升级插件 |
 | 503 | 暂时失败，可重试 |
 
+### 删除自己上传的成片和素材（0.2.3）
+
+同一个令牌，同一组前缀。只处理令牌主人自己上传的成片和素材，爆款、工作流、素材组和别人的内容一律不删。
+
+- `GET /v1/content-assets-import/deletes`：列出能删的候选 `{ items: [{ id, title, kind, project, created, published, workflow, files }] }`，插件在本地按关键词筛。
+- `POST /v1/content-assets-import/deletes`，`{ "ids": [...] }`：不删除，返回清单 `items`、跳过的 `skipped`（带原因）和确认码 `code`（10 分钟有效，一条都不能删时为 `null`）。一次最多 50 条。
+- `POST /v1/content-assets-import/deletes`，`{ "code": "..." }`：按确认码删除那份清单，返回 `deleted` 和 `failed`。确认码只能用一次，别人的确认码用不了，过期返回 410。
+
+删除不可恢复，每条都记审计日志（`source: plugin`）。
+
 ## 5. 服务端校验
 
 和标准第 8 节一致。插件在本机已经做了同样的检查，目的是尽早报错；服务端仍然要自己做。
@@ -168,7 +178,7 @@
 | 步骤的 `type` 是否在五种之内；`prompt` 和 `模型生成` 是否有 `content` 和 `model` | 该项失败 |
 | 步骤引用的文件是否在包里 | 该项失败 |
 | 成片的 `workflow`、`assets` 引用是否存在 | 该项失败 |
-| 链接是否属于 TikTok、Instagram、YouTube | 该项失败 |
+| 链接是不是 http/https 网页地址（不限平台） | 该项失败 |
 | 爆款链接是否已存在 | 不新建，返回「已存在」 |
 | 包里是否还有密钥的值 | 不拒绝。自动剔除，并在草稿里提示又剔除了几处 |
 | Project、账号是否存在 | 该项失败。素材组不存在则新建 |

@@ -8,6 +8,10 @@ Subcommands:
   pack    --manifest M --out D validate the batch, stage files, strip secrets, build workflow packages
   context                      fetch projects, accounts, asset groups and workflows from the platform
   upload  --plan D [--dry-run] register the batch, upload the files, report the drafts
+  find    [--q 关键词] [--kind 成片|素材] [--project P] [--workflow 名字] [--since 日期] [--until 日期]
+                               list the user's own 成片 and 素材 that can be deleted
+  delete  --ids ID [ID ...]    ask the platform for a delete list and a one-time confirmation code
+  delete  --confirm CODE       delete exactly that list, after the user said yes to it
 
 The token is read from $KABO_CONTENT_ASSETS_TOKEN or ~/.kabo/content-assets-token.
 It is never printed, logged or written anywhere by this script.
@@ -27,6 +31,8 @@ from urllib.parse import unquote, urlparse
 SCHEMA = 1
 DEFAULT_BASE = "https://kabo.sh"
 API = "/v1/content-assets-import"
+DELETE_API = API + "/deletes"
+DELETE_LIMIT = 50
 TOKEN_FILE = Path.home() / ".kabo" / "content-assets-token"
 
 CLIENTS = {"claude-plugin": "claude", "codex-plugin": "codex"}
@@ -39,7 +45,6 @@ MEDIA_EXT = {"mov", "mp4", "webm", "m4v", "wav", "mp3", "m4a", "png", "jpg", "jp
 IMAGE_EXT = {"png", "jpg", "jpeg", "webp", "gif"}
 MARKDOWN_IMAGE = re.compile(r"!\[([^\]]*)\]\((<[^>\n]+>|[^)\s]+)\)")
 VIDEO_EXT = {"mov", "mp4", "webm", "m4v"}
-LINK_HOST = re.compile(r"(^|\.)(tiktok\.com|instagram\.com|youtube\.com|youtu\.be)$", re.I)
 KEY = re.compile(r"[a-z0-9-]{1,40}")
 
 SKIP_DIRS = {
@@ -86,16 +91,18 @@ def is_env_file(path):
 
 
 def video_link(value):
+    # 爆款就是一条链接，不限平台：任何 http/https 网页地址都收，和中台的规则一致。
+    if not isinstance(value, str) or not value.strip() or len(value) > 2048:
+        return False
     try:
-        url = urlparse(value)
+        url = urlparse(value.strip())
     except ValueError:
         return False
     return (
         url.scheme in ("http", "https")
         and not url.username
         and not url.password
-        and bool(LINK_HOST.search(url.hostname or ""))
-        and len(url.path) > 1
+        and "." in (url.hostname or "")
     )
 
 
@@ -384,7 +391,7 @@ def build_workflow(item, batch, base, out):
     check_cost(label, item.get("cost"), steps)
     for link in item.get("related_virals", []):
         if not video_link(link):
-            fail(f"工作流「{label}」关联的爆款链接不是 TikTok / Instagram / YouTube：{link}")
+            fail(f"工作流「{label}」关联的爆款链接不是 http/https 网页地址：{link}")
 
     inputs = dict(item.get("inputs") or {})
     for m in inputs.get("materials", []):
@@ -543,7 +550,7 @@ def cmd_pack(args):
     for v in m.get("virals", []):
         url = (v.get("url") or "").strip()
         if not video_link(url):
-            fail(f"不是 TikTok / Instagram / YouTube 的链接：{url}")
+            fail(f"爆款链接不是 http/https 网页地址：{url}")
         viral_urls.add(url)
         batch["virals"].append({
             "url": url, "project": v.get("project") or project,
@@ -565,7 +572,7 @@ def cmd_pack(args):
             fail(f"成片 {key} 必须指明用的是哪个工作流。对不上工作流的视频请改按素材导入")
         viral = (o.get("viral") or "").strip()
         if viral and not video_link(viral):
-            fail(f"成片 {key} 关联的爆款链接不是 TikTok / Instagram / YouTube：{viral}")
+            fail(f"成片 {key} 关联的爆款链接不是 http/https 网页地址：{viral}")
         assets = list(o.get("assets", []))
         for ref in assets:
             if keys.get(ref) != "素材":
@@ -577,12 +584,14 @@ def cmd_pack(args):
                     assets.append(ref)
         for link in o.get("publish_links", []):
             if not video_link(link):
-                fail(f"成片 {key} 的发布链接不是 TikTok / Instagram / YouTube：{link}")
+                fail(f"成片 {key} 的发布链接不是 http/https 网页地址：{link}")
         name = (o.get("name") or "").strip()
+        # 平台会把一批里的东西都关联到这一批的爆款上；成片没写素材时，这一批的素材都算它用的。
+        batch_virals = [v["url"] for v in batch["virals"]]
         notes = []
-        if not viral and not name:
+        if not viral and not name and not batch_virals:
             notes.append("没有关联爆款，也没有名称")
-        if not o.get("assets"):
+        if not o.get("assets") and not batch["assets"]:
             notes.append("没有列出用到的素材")
         batch["outputs"].append({
             "key": key, "name": name, "workflow": workflow, "viral": viral,
@@ -591,7 +600,9 @@ def cmd_pack(args):
         })
         summary.append({
             "类型": "成片", "文件": path.name, "名称": name or "（关联爆款后由平台命名为第 N 版）",
-            "工作流": shown, "关联爆款": viral or "未关联", "用到的素材数": len(assets),
+            "工作流": shown,
+            "关联爆款": viral or ("这一批的爆款（自动关联）" if batch_virals else "未关联"),
+            "用到的素材数": len(assets) or len(batch["assets"]),
             "大小": path.stat().st_size, "需要核对": notes,
         })
 
@@ -749,6 +760,67 @@ def cmd_upload(args):
     sys.exit(1 if bad else 0)
 
 
+def cmd_find(args):
+    status, data = api("GET", DELETE_API)
+    if status != 200:
+        fail(f"读取你的成片和素材失败（{status}）：{data.get('message', '')}")
+    words = [w.lower() for w in (args.q or []) if w.strip()]
+
+    def match(item):
+        if args.kind and item.get("kind") != args.kind:
+            return False
+        if args.project and item.get("project") != args.project:
+            return False
+        if args.workflow and args.workflow.lower() not in (item.get("workflow") or "").lower():
+            return False
+        day = (item.get("created") or "")[:10]
+        if args.since and day < args.since:
+            return False
+        if args.until and day > args.until:
+            return False
+        text = " ".join([item.get("title") or "", item.get("project") or "", item.get("workflow") or "",
+                         *(item.get("files") or [])]).lower()
+        return all(w in text for w in words)
+
+    found = [i for i in data.get("items", []) if match(i)]
+    rows = [{"id": i["id"], "标题": i.get("title", ""), "类型": i.get("kind", ""), "项目": i.get("project", ""),
+             "工作流": i.get("workflow", ""), "上传日期": (i.get("created") or "")[:10],
+             "状态": "已发布" if i.get("published") else "草稿"} for i in found]
+    print(json.dumps({"ok": True, "共": len(rows), "说明": "只列出你自己上传的成片和素材", "items": rows},
+                     ensure_ascii=False, indent=2))
+
+
+def cmd_delete(args):
+    if args.confirm:
+        status, data = api("POST", DELETE_API, {"code": args.confirm})
+        if status != 200:
+            fail(f"没有删除（{status}）：{data.get('message', '')}")
+        deleted = [{"标题": i.get("title", ""), "类型": i.get("kind", "")} for i in data.get("deleted", [])]
+        failed = [{"id": i.get("id", ""), "原因": i.get("reason", "")} for i in data.get("failed", [])]
+        print(json.dumps({"ok": not failed, "已删除": deleted, "没删成": failed}, ensure_ascii=False, indent=2))
+        sys.exit(1 if failed else 0)
+    ids = list(dict.fromkeys(args.ids or []))
+    if not ids:
+        fail("先用 find 找到要删的内容，再把 id 传给 --ids")
+    if len(ids) > DELETE_LIMIT:
+        fail(f"一次最多删除 {DELETE_LIMIT} 条，请分批")
+    status, data = api("POST", DELETE_API, {"ids": ids})
+    if status != 200:
+        fail(f"生成删除清单失败（{status}）：{data.get('message', '')}")
+    items = [{"标题": i.get("title", ""), "类型": i.get("kind", ""), "项目": i.get("project", ""),
+              "上传日期": (i.get("created") or "")[:10], "状态": "已发布" if i.get("published") else "草稿"}
+             for i in data.get("items", [])]
+    skipped = [{"id": i.get("id", ""), "原因": i.get("reason", "")} for i in data.get("skipped", [])]
+    print(json.dumps({
+        "ok": bool(data.get("code")),
+        "还没有删除": "这一步只生成清单。把清单给用户看，用户明确同意后再运行 delete --confirm",
+        "确认码": data.get("code"),
+        "确认码过期时间": data.get("expiresAt"),
+        "将删除": items,
+        "不会删除": skipped,
+    }, ensure_ascii=False, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -767,6 +839,19 @@ def main():
     upload.add_argument("--secrets-checked", action="append", metavar="WORKFLOW_KEY",
                         help="repeat for each workflow whose secret removal the user confirmed")
     upload.set_defaults(run=cmd_upload)
+    find = sub.add_parser("find")
+    find.add_argument("--q", action="append", help="关键词，可重复，全部都要匹配")
+    find.add_argument("--kind", choices=("成片", "素材"))
+    find.add_argument("--project")
+    find.add_argument("--workflow", help="所属工作流名字里包含的文字")
+    find.add_argument("--since", help="上传日期不早于 YYYY-MM-DD")
+    find.add_argument("--until", help="上传日期不晚于 YYYY-MM-DD")
+    find.set_defaults(run=cmd_find)
+    delete = sub.add_parser("delete")
+    group = delete.add_mutually_exclusive_group(required=True)
+    group.add_argument("--ids", nargs="+", metavar="ID")
+    group.add_argument("--confirm", metavar="CODE")
+    delete.set_defaults(run=cmd_delete)
     args = parser.parse_args()
     args.run(args)
 
