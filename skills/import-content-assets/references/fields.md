@@ -178,9 +178,12 @@ up prices to fill it.
 
 ## Viral (爆款)
 
-Only the link. The platform fetches the title, author, cover, statistics and the video.
+A link, a local video file, or both. A link can be fetched for title, author, cover and statistics. A local file is stored as the viral video and is not fetched.
 
 | Field | Level | Notes |
 |---|---|---|
-| `url` | must | The link of the video the work was modelled on. Any platform (TikTok, Instagram, YouTube, X, …). The platform reads titles and statistics only for the platforms it can fetch; for others it keeps the link |
+| `url` | link or file | The link of the video the work was modelled on. Any platform (TikTok, Instagram, YouTube, X, …). The platform reads titles and statistics only for the platforms it can fetch. Can be sent together with `file`. If the library already has this link, no second record is created |
+| `file` | link or file | Path of a local video. When present, `key` is required |
+| `key` | required with `file` | Unique in this batch. Lower case letters, digits and hyphens |
+| `name` | should with `file` | Defaults to the file name |
 | `method` | optional | Only if the **original author** published how they made it. Never your own guess |

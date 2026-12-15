@@ -58,7 +58,7 @@ Read `references/what-to-import.md` and `references/fields.md`, then decide:
 - **Outputs (成片)**: each finished video made with a workflow. If it remakes a viral video, it is
   that video's 复刻.
 - **Assets (素材)**: reusable files that went into the videos.
-- **Virals (爆款)**: links of the videos the work was modelled on, from any platform. Everything imported in one batch is linked to these virals on the platform: the workflows, the outputs (as 复刻) and the materials, so list the viral even when it is on X or another site.
+- **Virals (爆款)**: the videos the work was modelled on. A link from any platform, or a local video file (mp4, webm, mov, m4v) left in the working directory. A local file has no public page, so the platform does not fetch a title, author or statistics. Everything imported in one batch is linked to these virals: the workflows, the outputs (as 复刻) and the materials.
 
 Then ask the single question: which Project. Offer the list from step 2. If the user already named
 the project in this conversation, use it and say so instead of asking.
@@ -99,7 +99,7 @@ Show, in this order:
 3. Each workflow: name, number of steps, whether it is new or comes from a workflow on the platform.
 4. Each output: file name, which workflow, which viral it remakes or "未关联".
 5. Each asset: name, group, size.
-6. Each viral link.
+6. Each viral: the link, or the local video file name.
 7. **Secrets**: for each workflow, the name and file of every secret removed, the `.env` files left
    out, and the secrets someone must supply to run it (by name). If none were found, say none were
    found. Always say that automatic detection can miss things.
