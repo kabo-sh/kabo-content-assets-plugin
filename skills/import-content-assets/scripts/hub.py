@@ -549,14 +549,27 @@ def cmd_pack(args):
     viral_urls = set()
     for v in m.get("virals", []):
         url = (v.get("url") or "").strip()
-        if not video_link(url):
+        video = (v.get("file") or "").strip()
+        if url and not video_link(url):
             fail(f"爆款链接不是 http/https 网页地址：{url}")
-        viral_urls.add(url)
-        batch["virals"].append({
+        if not video and not video_link(url):
+            fail("爆款要是一条 http/https 链接，或一个本地视频文件")
+        entry = {
             "url": url, "project": v.get("project") or project,
             "accounts": v.get("accounts", batch["accounts"]), "method": (v.get("method") or "").strip(),
-        })
-        summary.append({"类型": "爆款链接", "链接": url})
+        }
+        if video:
+            key = take_key(v, "爆款")
+            path = need_file(base, video, "爆款视频", VIDEO_EXT)
+            name = (v.get("name") or path.name).strip()
+            entry.update({
+                "key": key, "name": name, "source": str(path), "size": path.stat().st_size,
+            })
+            summary.append({"类型": "爆款视频", "名称": name, "文件": path.name, "大小": path.stat().st_size})
+        else:
+            viral_urls.add(url)
+            summary.append({"类型": "爆款链接", "链接": url})
+        batch["virals"].append(entry)
 
     for o in m.get("outputs", []):
         key = take_key(o, "成片")
@@ -587,7 +600,7 @@ def cmd_pack(args):
                 fail(f"成片 {key} 的发布链接不是 http/https 网页地址：{link}")
         name = (o.get("name") or "").strip()
         # 平台会把一批里的东西都关联到这一批的爆款上；成片没写素材时，这一批的素材都算它用的。
-        batch_virals = [v["url"] for v in batch["virals"]]
+        batch_virals = [v for v in batch["virals"] if v.get("url") or v.get("source")]
         notes = []
         if not viral and not name and not batch_virals:
             notes.append("没有关联爆款，也没有名称")
@@ -717,12 +730,20 @@ def cmd_upload(args):
     for item in batch["assets"] + batch["outputs"]:
         attach(item, item.pop("source"))
         item.pop("size", None)
+    for item in batch["virals"]:
+        if item.get("source"):
+            attach(item, item.pop("source"))
+            item.pop("size", None)
     # Same content gives the same key, so a retry of an unchanged batch creates nothing twice.
     batch["idempotency_key"] = hashlib.sha256(
         json.dumps(batch, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:32]
 
-    counts = {"工作流": len(batch["workflows"]), "成片": len(batch["outputs"]),
-              "素材": len(batch["assets"]), "爆款链接": len(batch["virals"])}
+    counts = {
+        "工作流": len(batch["workflows"]), "成片": len(batch["outputs"]),
+        "素材": len(batch["assets"]),
+        "爆款视频": sum(1 for item in batch["virals"] if item.get("file") or item.get("source")),
+        "爆款链接": sum(1 for item in batch["virals"] if not item.get("file") and not item.get("source")),
+    }
     if args.dry_run:
         print(json.dumps({
             "ok": True, "试运行": "没有发送任何请求", "会登记的批次": counts,
