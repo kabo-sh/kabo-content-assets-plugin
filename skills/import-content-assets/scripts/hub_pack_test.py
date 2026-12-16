@@ -117,6 +117,20 @@ class PackLocalViral(unittest.TestCase):
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             batch = json.loads((root / "plan" / "batch.json").read_text(encoding="utf-8"))
             self.assertEqual(batch["language"], "英语")
+            for raw, folded in (("汉语", "中文"), ("English", "英语"), ("法语", "法语"), ("PT-BR", "巴葡")):
+                manifest["language"] = raw
+                (root / "manifest.json").write_text(
+                    json.dumps(manifest), encoding="utf-8"
+                )
+                folded_run = subprocess.run(
+                    ["python3", str(HUB), "pack", "--manifest", "manifest.json", "--out", "plan"],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(folded_run.returncode, 0, folded_run.stdout + folded_run.stderr)
+                folded_batch = json.loads((root / "plan" / "batch.json").read_text(encoding="utf-8"))
+                self.assertEqual(folded_batch["language"], folded, raw)
 
 
 if __name__ == "__main__":

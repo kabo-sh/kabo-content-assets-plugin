@@ -3,7 +3,7 @@ name: delete-content-assets
 description: "Find and delete the user's own finished videos (成片) and materials (素材) on the internal content assets platform (内容资产管理中台). Use only when the user explicitly asks to delete or clean up their content on the platform (e.g. 「删掉中台里的…」「把我传的那几条成片删了」「清理一下中台的素材」). Never start on your own. Deletion is permanent."
 compatibility: "Requires Python 3.9+ and network access from scripts to the platform. Uses the same content assets token as the import skill, stored by the user."
 metadata:
-  version: "0.2.4"
+  version: "0.2.5"
 ---
 
 # Delete content assets

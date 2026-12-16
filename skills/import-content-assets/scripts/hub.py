@@ -462,9 +462,42 @@ def build_workflow(item, batch, base, out):
     return entry_out, summary, linked
 
 
+# 同一种语言收成库里用的那一个名字。对不上的按用户原文留下。
+FILM_LANGUAGE_NAMES = {
+    "中文": "中文",
+    "汉语": "中文",
+    "普通话": "中文",
+    "chinese": "中文",
+    "mandarin": "中文",
+    "英语": "英语",
+    "英文": "英语",
+    "english": "英语",
+    "日语": "日语",
+    "日文": "日语",
+    "japanese": "日语",
+    "韩语": "韩语",
+    "韩文": "韩语",
+    "korean": "韩语",
+    "西语": "西语",
+    "西班牙语": "西语",
+    "西班牙文": "西语",
+    "spanish": "西语",
+    "español": "西语",
+    "espanol": "西语",
+    "巴葡": "巴葡",
+    "巴西葡萄牙语": "巴葡",
+    "巴西葡语": "巴葡",
+    "pt-br": "巴葡",
+    "brazilian portuguese": "巴葡",
+}
+
+
 def FilmLanguage(value):
     text = value if isinstance(value, str) else ""
-    return " ".join(text.split())[:40]
+    text = " ".join(text.split())[:40]
+    if not text:
+        return ""
+    return FILM_LANGUAGE_NAMES.get(text.casefold(), text)
 
 
 def cmd_pack(args):

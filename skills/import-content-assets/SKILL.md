@@ -3,7 +3,7 @@ name: import-content-assets
 description: "Import what this conversation produced into the internal content assets platform (内容资产管理中台) as drafts: the workflow (steps, prompts, files), the finished videos made with it, the materials, and the viral reference links. Use only when the user explicitly mentions this plugin or asks to import, save or upload this work to the content assets platform / 内容中台 / 中台 (e.g. 「导入中台」「存到内容中台」「把这次做的传上去」). Never start on your own."
 compatibility: "Requires Python 3.9+, read access to the working directory, and network access from scripts to the platform and to the upload links it returns. Needs a content assets import token that the user stores themselves."
 metadata:
-  version: "0.2.4"
+  version: "0.2.5"
 ---
 
 # Import content assets
@@ -64,8 +64,19 @@ Read `references/what-to-import.md` and `references/fields.md`, then decide:
 
 Then ask which Project. Offer the list from step 2. If the user already named the project in this
 conversation, use it and say so instead of asking. When there is at least one finished film, ask
-for its language in the same message if you do not already have an answer. Examples: `中文`,
-`English`. One language for every new film in this import. Do not guess.
+for its language in the same message if you do not already have an answer. One language for every
+new film in this import. Do not guess. Write the user's words into `language`. Packing folds known
+aliases into the one name already used in the library, and the checklist must show that folded
+name:
+
+- 中文, 汉语, 普通话, Chinese → 中文
+- 英文, English → 英语
+- 日文, Japanese → 日语
+- 韩文, Korean → 韩语
+- 西班牙语, 西班牙文, Spanish → 西语
+- 巴西葡萄牙语, 巴西葡语, PT-BR → 巴葡
+
+Anything that does not match is kept as the user wrote it, for example 法语, 粤语, or 葡语.
 
 ### 4. Write the manifest and pack
 
@@ -98,7 +109,7 @@ mention it in the checklist. Do not invent to make the list empty.
 
 Show, in this order:
 
-1. The Project. When there are finished films, the language on the next line.
+1. The Project. When there are finished films, the language printed by pack on the next line.
 2. How many of each type.
 3. Each workflow: name, number of steps, whether it is new or comes from a workflow on the platform.
 4. Each output: file name, which workflow, which viral it remakes or "未关联".

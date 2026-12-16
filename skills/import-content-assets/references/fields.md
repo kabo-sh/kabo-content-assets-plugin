@@ -68,9 +68,12 @@ directory, which is the directory you run `hub.py pack` from. If you must run it
 add a top-level `"baseDir"` with the working directory's absolute path.
 
 When `outputs` is not empty, `language` is required. Ask the user. One language covers every new
-film in the batch. Do not guess it from the title, the dialogue, or the file name. Trim it, collapse
-spaces, and keep at most 40 characters. Examples: `中文`, `English`. Leave it out when the batch
-has no finished film.
+film in the batch. Do not guess it from the title, the dialogue, or the file name. Write the user's
+words. Packing trims them, collapses spaces, keeps at most 40 characters, and folds known aliases
+into the library's name: 汉语、普通话、Chinese become 中文; 英文、English become 英语; 日文、Japanese
+become 日语; 韩文、Korean become 韩语; 西班牙语、西班牙文、Spanish become 西语; 巴西葡萄牙语、巴西葡语、
+PT-BR become 巴葡. Anything else stays as written, for example 法语. Leave `language` out when the
+batch has no finished film.
 
 Every workflow, output and asset has a `key`: lowercase letters, digits and hyphens, unique in the
 manifest. Items refer to each other by `key`. Things already on the platform are referred to by
