@@ -77,6 +77,47 @@ class PackLocalViral(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0)
             self.assertIn("类型不支持", done.stdout)
 
+    def test_film_requires_language(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "clip.mp4").write_bytes(b"video-bytes")
+            manifest = {
+                "schema_version": 1,
+                "client": "claude-plugin",
+                "project": "Kabo",
+                "outputs": [
+                    {
+                        "key": "film",
+                        "file": "clip.mp4",
+                        "workflow": {"workflow_id": "abc", "version": "v1"},
+                    }
+                ],
+            }
+            (root / "manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            missing = subprocess.run(
+                ["python3", str(HUB), "pack", "--manifest", "manifest.json", "--out", "plan"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("需要用户填写语言", missing.stdout)
+            manifest["language"] = "  英语  "
+            (root / "manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            done = subprocess.run(
+                ["python3", str(HUB), "pack", "--manifest", "manifest.json", "--out", "plan"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            batch = json.loads((root / "plan" / "batch.json").read_text(encoding="utf-8"))
+            self.assertEqual(batch["language"], "英语")
+
 
 if __name__ == "__main__":
     unittest.main()

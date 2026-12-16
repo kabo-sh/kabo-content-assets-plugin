@@ -462,6 +462,11 @@ def build_workflow(item, batch, base, out):
     return entry_out, summary, linked
 
 
+def FilmLanguage(value):
+    text = value if isinstance(value, str) else ""
+    return " ".join(text.split())[:40]
+
+
 def cmd_pack(args):
     manifest_path = Path(args.manifest).resolve()
     try:
@@ -482,7 +487,7 @@ def cmd_pack(args):
         fail("client 必须是 claude-plugin 或 codex-plugin")
     project = (m.get("project") or "").strip()
     if not project:
-        fail("缺少所属 Project。这是唯一必须问用户的一项")
+        fail("缺少所属 Project。导入前要问用户")
     batch = {
         "schema_version": SCHEMA, "client": m["client"], "client_version": plugin_version(),
         "project": project, "accounts": m.get("accounts", []), "title": (m.get("title") or "").strip(),
@@ -619,12 +624,19 @@ def cmd_pack(args):
             "大小": path.stat().st_size, "需要核对": notes,
         })
 
+    if batch["outputs"]:
+        language = FilmLanguage(m.get("language"))
+        if not language:
+            fail("这一批有成片，需要用户填写语言。不要从标题、对白或文件名猜测")
+        batch["language"] = language
     if not (batch["workflows"] or batch["outputs"] or batch["assets"] or batch["virals"]):
         fail("清单里没有任何要导入的内容")
     (out / "batch.json").write_text(json.dumps(batch, ensure_ascii=False, indent=2), encoding="utf-8")
     total = sum(i.get("大小", 0) for i in summary)
-    print(json.dumps({"ok": True, "plan": str(out), "project": project, "items": summary, "合计大小": total},
-                     ensure_ascii=False, indent=2))
+    report = {"ok": True, "plan": str(out), "project": project, "items": summary, "合计大小": total}
+    if batch.get("language"):
+        report["language"] = batch["language"]
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 def token():

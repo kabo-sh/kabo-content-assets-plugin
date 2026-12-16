@@ -3,7 +3,7 @@ name: import-content-assets
 description: "Import what this conversation produced into the internal content assets platform (内容资产管理中台) as drafts: the workflow (steps, prompts, files), the finished videos made with it, the materials, and the viral reference links. Use only when the user explicitly mentions this plugin or asks to import, save or upload this work to the content assets platform / 内容中台 / 中台 (e.g. 「导入中台」「存到内容中台」「把这次做的传上去」). Never start on your own."
 compatibility: "Requires Python 3.9+, read access to the working directory, and network access from scripts to the platform and to the upload links it returns. Needs a content assets import token that the user stores themselves."
 metadata:
-  version: "0.2.3"
+  version: "0.2.4"
 ---
 
 # Import content assets
@@ -20,8 +20,10 @@ Talk to the user in their language (usually Chinese). Keep every message short.
 
 1. **Ask before reading.** Your first message asks whether you may read this conversation and the
    working directory to prepare the import. Read nothing for this purpose until they say yes.
-2. **One required question.** The only thing you must ask the user for is the Project. Everything
-   else you fill in yourself; do not turn the import into a questionnaire.
+2. **Ask only what you cannot know.** Ask the user for the Project. When this import includes one
+   or more finished films, also ask which language those films use. One answer covers every new
+   film in the batch. Do not guess it from the title, the dialogue, or the file name. Do not turn
+   the rest into a questionnaire.
 3. **Confirm before upload.** Show the checklist (step 5) and wait for a clear yes. No yes, no upload.
 4. **No secrets.** Never put a key, token or password value in the manifest, the checklist or your
    messages. The script strips them from workflow files; you only ever name them.
@@ -60,8 +62,10 @@ Read `references/what-to-import.md` and `references/fields.md`, then decide:
 - **Assets (素材)**: reusable files that went into the videos.
 - **Virals (爆款)**: the videos the work was modelled on. A link from any platform, or a local video file (mp4, webm, mov, m4v) left in the working directory. A local file has no public page, so the platform does not fetch a title, author or statistics. Everything imported in one batch is linked to these virals: the workflows, the outputs (as 复刻) and the materials.
 
-Then ask the single question: which Project. Offer the list from step 2. If the user already named
-the project in this conversation, use it and say so instead of asking.
+Then ask which Project. Offer the list from step 2. If the user already named the project in this
+conversation, use it and say so instead of asking. When there is at least one finished film, ask
+for its language in the same message if you do not already have an answer. Examples: `中文`,
+`English`. One language for every new film in this import. Do not guess.
 
 ### 4. Write the manifest and pack
 
@@ -94,7 +98,7 @@ mention it in the checklist. Do not invent to make the list empty.
 
 Show, in this order:
 
-1. The Project.
+1. The Project. When there are finished films, the language on the next line.
 2. How many of each type.
 3. Each workflow: name, number of steps, whether it is new or comes from a workflow on the platform.
 4. Each output: file name, which workflow, which viral it remakes or "未关联".

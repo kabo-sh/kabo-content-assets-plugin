@@ -10,6 +10,7 @@ statistics of viral videos, covers, durations). Do not write those.
   "schema_version": 1,
   "client": "claude-plugin",
   "project": "Kabo",
+  "language": "中文",
   "title": "叠字短片 · 首次导入",
   "workflows": [
     {
@@ -65,6 +66,11 @@ statistics of viral videos, covers, durations). Do not write those.
 All four lists are optional but at least one item must exist. Paths are relative to the working
 directory, which is the directory you run `hub.py pack` from. If you must run it from elsewhere,
 add a top-level `"baseDir"` with the working directory's absolute path.
+
+When `outputs` is not empty, `language` is required. Ask the user. One language covers every new
+film in the batch. Do not guess it from the title, the dialogue, or the file name. Trim it, collapse
+spaces, and keep at most 40 characters. Examples: `中文`, `English`. Leave it out when the batch
+has no finished film.
 
 Every workflow, output and asset has a `key`: lowercase letters, digits and hyphens, unique in the
 manifest. Items refer to each other by `key`. Things already on the platform are referred to by
