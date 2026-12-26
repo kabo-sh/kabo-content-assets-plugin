@@ -41,6 +41,26 @@ A long conversation exports many files. Work it out per distinct video:
 - If the same video exists as a compressed copy and an original, use the original.
 - A finished video you cannot tie to any workflow cannot be an output. Offer it as an asset.
 
+## Final-version review for long conversations
+
+A conversation can contain many retries, debug renders and competing methods. Review it from the
+first attempt to the last result before writing the manifest. For each candidate method or video,
+record one of these decisions internally:
+
+| Decision | Import behaviour |
+|---|---|
+| Explicitly kept or used for the final result | Include it |
+| Last successful method that produced a retained result | Include it |
+| Replaced by a later prompt, script or method | Exclude it |
+| Failed, abandoned, deleted or rejected | Exclude it |
+| Temporary frame, cache or intermediate render | Exclude it |
+| Retention cannot be established | Hold it out and show it in the checklist |
+
+Use explicit user statements first. A later timestamp, a `final` filename or a larger file is only
+supporting evidence. When the final video can be traced to a script, prompt, template and input,
+include that dependency chain and exclude files used only by earlier attempts. Never copy the
+conversation transcript into the workflow.
+
 ## Turning the conversation into steps
 
 The steps describe the method once, for the workflow. They are not a log of this conversation.

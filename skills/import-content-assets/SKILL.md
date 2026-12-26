@@ -31,7 +31,8 @@ Talk to the user in their language (usually Chinese). Keep every message short.
    read the token file, do not print environment variables. If the script says the token is missing,
    relay its instruction and stop.
 6. **Only the final way.** Record how the delivered result was actually made. Leave out attempts
-   that were abandoned, prompts that were replaced, and failed scripts.
+   that were abandoned, prompts that were replaced, and failed scripts. Treat the conversation as
+   a sequence of revisions, not as a list of equally valid methods.
 7. **No transcript.** Summarise into steps. Do not copy the conversation into any field.
 8. **Do not invent.** If neither the conversation nor the files show a model, a call count or a
    price, leave it out. A missing cost is correct; a guessed one is not.
@@ -61,6 +62,21 @@ Read `references/what-to-import.md` and `references/fields.md`, then decide:
   that video's 复刻.
 - **Assets (素材)**: reusable files that went into the videos.
 - **Virals (爆款)**: the videos the work was modelled on. A link from any platform, or a local video file (mp4, webm, mov, m4v) left in the working directory. A local file has no public page, so the platform does not fetch a title, author or statistics. Everything imported in one batch is linked to these virals: the workflows, the outputs (as 复刻) and the materials.
+
+Before asking for the Project, perform a final-version review. Read the conversation in order and
+separate the last working method from experiments. Use this evidence in descending priority:
+
+1. The user's explicit decision (`最终用这个`, `保留`, `发布`, `导入这个`, `不要前面的`, `放弃`,
+   `删除`).
+2. The last successful run that produced a non-rejected result.
+3. The files and commands that the retained result actually depends on.
+4. File timestamps and names, only as supporting evidence. Never use a filename such as `final` as
+   proof by itself.
+
+Exclude failed renders, debug exports, superseded prompts, abandoned scripts, temporary frames,
+and files used only by those attempts. If two methods or outputs remain ambiguous, leave the
+ambiguous item out of the manifest and list it as `暂不导入：无法确认是否保留`, so the user can
+ask for it back. Do not silently choose an old method.
 
 Then ask which Project. Offer the list from step 2. If the user already named the project in this
 conversation, use it and say so instead of asking. When there is at least one finished film, ask
@@ -105,6 +121,11 @@ The summary's `需要核对` lists what the standard says a workflow should have
 (description, input materials, cost …). Fill in what the conversation supports; leave the rest and
 mention it in the checklist. Do not invent to make the list empty.
 
+Before packing, verify the dependency chain for every output. The workflow steps and `paths` must
+contain the scripts, prompts, templates and other files that made that output. Remove files that
+belong only to an earlier attempt. Keep a short internal list of excluded items and their reason
+(`已被新版本替代`, `失败调试产物`, `临时文件`, or `无法确认是否保留`) for the checklist.
+
 ### 5. Show the checklist and wait
 
 Show, in this order:
@@ -118,7 +139,8 @@ Show, in this order:
 7. **Secrets**: for each workflow, the name and file of every secret removed, the `.env` files left
    out, and the secrets someone must supply to run it (by name). If none were found, say none were
    found. Always say that automatic detection can miss things.
-8. What you left out and why (temporary frames, caches, abandoned attempts). Name every distinct
+8. What you left out and why (temporary frames, caches, abandoned attempts, and items held back
+   because retention was unclear). Name every distinct
    finished video you left out, so the user can ask for it back; earlier versions of a video you
    did include are summarised as a group, not listed one by one.
 9. Total size.
