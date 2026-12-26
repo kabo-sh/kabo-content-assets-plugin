@@ -1,6 +1,6 @@
 {
   "name": "content-assets",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Import the finished video, workflow files, materials and viral links from this conversation into the internal content assets platform as drafts, and find and delete your own finished videos and materials there.",
   "author": { "name": "Dealism" },
   "skills": "./skills/",
