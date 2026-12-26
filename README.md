@@ -7,7 +7,7 @@
 
 数据按团队《导入数据标准》（`schema_version: 1`）整理。
 
-> **当前版本**：`0.2.6`（导入、成片语言归并、本地爆款登记、本地分镜图自动打包、检索与批量删除均已上线）  
+> **当前版本**：`0.2.6`（导入、成片语言归并、本地爆款登记、本地分镜图自动打包、检索与批量删除均已上线）
 > **中台地址**：<https://kabo.sh/admin/content-assets/>  
 > **插件仓库**：<https://github.com/kabo-sh/kabo-content-assets-plugin>
 
